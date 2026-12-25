@@ -24,6 +24,7 @@ import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { CarWashDiscoveryScreen } from '../screens/wash/CarWashDiscoveryScreen';
+import { AutoHubScreen } from '../screens/utilities';
 import { OnboardingScreen } from '../screens/onboarding';
 import { SplashScreen } from '../screens/splash';
 
@@ -36,6 +37,7 @@ export type RootStackParamList = {
   MainTabs: undefined;
   ParkingDetail: { facility: ParkingLocation };
   CarWashDiscovery: undefined;
+  AutoHub: { initialTab?: 'fuel' | 'tolls' | 'rto' | 'service' } | undefined;
   FloorSelection: undefined;
   DurationSelection: undefined;
   VehicleSelection: undefined;
@@ -62,6 +64,7 @@ const HomeScreenAdapter = ({ navigation }: any) => {
     <HomeScreen
       onNavigateToDiscovery={() => navigation.navigate('Find Parking')}
       onNavigateToCarWash={() => navigation.navigate('CarWashDiscovery')}
+      onNavigateToAutoHub={(initialTab) => navigation.navigate('AutoHub', initialTab ? { initialTab } : undefined)}
       onSelectHub={(hub) => {
         selectHub(hub);
         navigation.navigate('ParkingDetail', { facility: hub });
@@ -334,6 +337,12 @@ export const AppNavigator = () => {
       <Stack.Screen name="ParkingDetail" component={ParkingDetailScreenAdapter} />
       <Stack.Screen name="CarWashDiscovery" component={({ navigation }: any) => (
         <CarWashDiscoveryScreen onBack={() => navigation.goBack()} />
+      )} />
+      <Stack.Screen name="AutoHub" component={({ navigation, route }: any) => (
+        <AutoHubScreen
+          onBack={() => navigation.goBack()}
+          initialTab={route?.params?.initialTab || 'fuel'}
+        />
       )} />
       <Stack.Screen name="FloorSelection" component={FloorSelectionScreenAdapter} />
       <Stack.Screen name="DurationSelection" component={DurationSelectionScreenAdapter} />

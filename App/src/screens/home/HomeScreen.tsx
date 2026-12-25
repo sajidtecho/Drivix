@@ -64,6 +64,7 @@ import { favoritesService } from '../../services/favoritesService';
 export interface HomeScreenProps {
   onNavigateToDiscovery: () => void;
   onNavigateToCarWash?: () => void;
+  onNavigateToAutoHub?: (tab?: 'fuel' | 'tolls' | 'rto' | 'service') => void;
   onSelectHub?: (hub: ParkingLocation) => void;
   onNavigateToBookingDetail: (booking: Booking) => void;
   onNavigateToActiveParking: (booking: Booking) => void;
@@ -73,6 +74,7 @@ export interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToDiscovery,
   onNavigateToCarWash,
+  onNavigateToAutoHub,
   onSelectHub,
   onNavigateToBookingDetail,
   onNavigateToActiveParking,
@@ -539,6 +541,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={styles.networkMapBadgeText}>MAP</Text>
           </View>
         </TouchableOpacity>
+
+        {/* ─── 6a. Park+-Inspired Auto Hub (Fuel, Tolls, RTO & Service Log) ─── */}
+        {onNavigateToAutoHub && (
+          <View style={styles.recentSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionHeaderTitle}>AUTO HUB TOOLS</Text>
+              <Text style={{ fontSize: 10, fontWeight: '800', color: '#D97706' }}>EVERYDAY UTILITIES</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { label: 'Fuel & EV', emoji: '⛽', tab: 'fuel' as const, bg: '#FEF3C7' },
+                { label: 'Tolls', emoji: '🛣️', tab: 'tolls' as const, bg: '#DBEAFE' },
+                { label: 'RTO Info', emoji: '🔎', tab: 'rto' as const, bg: '#DCFCE7' },
+                { label: 'Service Log', emoji: '🧰', tab: 'service' as const, bg: '#F3E8FF' },
+              ].map((item) => (
+                <TouchableOpacity
+                  key={item.tab}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigateToAutoHub(item.tab)}
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: Colors.border,
+                    borderRadius: 14,
+                    paddingVertical: 10,
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: item.bg, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 16 }}>{item.emoji}</Text>
+                  </View>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: Colors.textPrimary }} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* ─── 6b. Saved Favorites (1-Tap Access) ─── */}
         {favoriteIds.length > 0 && locations.some((l) => favoriteIds.includes(l._id)) && (
