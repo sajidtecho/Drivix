@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { Car, AlertTriangle, CreditCard, MapPin, Sparkles, Star, ShieldCheck } from 'lucide-react';
+import { Car, AlertTriangle, CreditCard, MapPin, Sparkles } from 'lucide-react';
 import NetworkMapModal from '../common/NetworkMapModal';
 import parkingVideo from '../../assets/Parking_Web.m4v';
 import challanVideo from '../../assets/challan_video.mp4';
 import fastagVideo from '../../assets/fastag_video.mp4';
 import billPaymentsVideo from '../../assets/Bill_payments.mp4';
 import testDriveVideo from '../../assets/test_drive.mp4';
+import carSpaVideo from '../../assets/gemini_generated_video.mp4';
 
 const TABS = [
   {
@@ -270,86 +271,21 @@ const ShowcaseSection = () => {
       <AnimatePresence mode="wait">
         {activeTab === 'carspa' && (
           <motion.div
-            key="carspa-preview"
+            key="carspa-video"
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.4, ease: 'easeOut' }}
             className="video-wrapper"
-            style={{
-              background: 'radial-gradient(circle at top right, rgba(255, 206, 0, 0.22), #0c0e17 60%)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: '36px',
-              boxSizing: 'border-box',
-            }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-              <span style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'rgba(255, 206, 0, 0.16)',
-                border: '1px solid rgba(255, 206, 0, 0.4)',
-                color: 'var(--accent-primary)',
-                padding: '6px 14px',
-                borderRadius: '999px',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-              }}>
-                <Sparkles size={13} /> Verified NCR Studios
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--accent-primary)', fontWeight: 800, fontSize: '0.9rem' }}>
-                <Star size={14} fill="currentColor" /> 4.8 Avg Rating
-              </span>
-            </div>
-
-            <div>
-              <h3 style={{ fontSize: 'clamp(1.7rem, 3vw, 2.3rem)', fontWeight: 900, fontFamily: 'var(--font-display)', color: '#FFFFFF', margin: '0 0 10px 0' }}>
-                Car Spa, Detailing &amp; PPF
-              </h3>
-              <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.98rem', maxWidth: '460px', margin: '0 0 18px 0', lineHeight: 1.55 }}>
-                Explore Car Spa studios across Noida, Greater Noida &amp; Gurgaon with live GPS navigation and transparent pricing starting at ₹149 (Bike) &amp; ₹299 (Car).
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '22px' }}>
-                {['Car Wash', 'Detailing', 'PPF', 'Ceramic Coating'].map((tag) => (
-                  <span key={tag} style={{
-                    padding: '6px 12px',
-                    borderRadius: '999px',
-                    background: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.14)',
-                    color: '#FFFFFF',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                  }}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => navigate('/car-spa')}
-                  style={{
-                    background: 'var(--accent-primary)',
-                    color: '#000000',
-                    border: 'none',
-                    padding: '12px 22px',
-                    borderRadius: '12px',
-                    fontWeight: 800,
-                    fontSize: '0.9rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  View All Car Spa Centres &rarr;
-                </button>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'rgba(255,255,255,0.7)', fontSize: '0.82rem', fontWeight: 600 }}>
-                  <ShieldCheck size={15} style={{ color: '#10B981' }} /> Direct studio contact &amp; maps
-                </span>
-              </div>
-            </div>
+            <video
+              src={carSpaVideo}
+              className="video-player"
+              autoPlay
+              loop
+              muted
+              playsInline
+            />
             <div className="video-overlay-glow" />
           </motion.div>
         )}
