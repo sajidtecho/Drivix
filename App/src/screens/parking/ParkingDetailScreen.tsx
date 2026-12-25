@@ -22,14 +22,17 @@ import {
   CheckCircle2,
   AlertTriangle,
   Heart,
+  Star,
+  LayoutGrid,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Typography } from '../../theme/typography';
 import { Header, Card, Button, Badge } from '../../components/common';
 import { parkingApi } from '../../api/parkingApi';
+import { featureApi, ReviewItem } from '../../api/featureApi';
 import { useBooking } from '../../store/BookingContext';
-import { ParkingLocation, ParkingFloor } from '../../types';
+import { ParkingLocation, ParkingFloor, ParkingSlot } from '../../types';
 import { checkIsOnlineBookingAllowed } from '../../services/bookingEligibility';
 import { launchMobileLiveGpsNavigation } from '../../services/navigation';
 import { favoritesService } from '../../services/favoritesService';
@@ -55,12 +58,29 @@ export const ParkingDetailScreen: React.FC<ParkingDetailScreenProps> = ({
   const [loadingFloors, setLoadingFloors] = useState<boolean>(true);
   const [userCoords, setUserCoords] = useState<UserCoordinates | null>(null);
   const [isFav, setIsFav] = useState<boolean>(false);
+  const [liveSlots, setLiveSlots] = useState<ParkingSlot[]>([]);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [avgRating, setAvgRating] = useState<number>(0);
 
   useEffect(() => {
     let mounted = true;
     favoritesService.isFavorite(hub._id).then((val) => {
       if (mounted) setIsFav(val);
     }).catch(() => {});
+
+    parkingApi.getSlots(hub._id).then((slotData) => {
+      if (mounted && Array.isArray(slotData)) {
+        setLiveSlots(slotData);
+      }
+    }).catch(() => {});
+
+    featureApi.getFacilityReviews(hub._id).then((rev) => {
+      if (mounted && rev && Array.isArray(rev.data)) {
+        setReviews(rev.data);
+        setAvgRating(Number(rev.averageRating || 0));
+      }
+    }).catch(() => {});
+
     return () => {
       mounted = false;
     };
@@ -247,6 +267,78 @@ export const ParkingDetailScreen: React.FC<ParkingDetailScreenProps> = ({
               </View>
             </Card>
           ))
+        )}
+
+        {/* ─── Live Bay Availability Grid (Web SlotLayout Parity) ─── */}
+        {liveSlots.length > 0 && (
+          <View style={{ marginBottom: Spacing.lg }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <LayoutGrid size={16} color={Colors.textPrimary} />
+                <Text style={styles.sectionTitle}>Live Bay Status</Text>
+              </View>
+              <Text style={styles.floorCountText}>
+                {liveSlots.filter((s) => String(s.status || s.CurrentStatus).toLowerCase() === 'available').length}/{liveSlots.length} Open
+              </Text>
+            </View>
+            <Card style={{ padding: 12 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {liveSlots.slice(0, 24).map((slot) => {
+                  const st = String(slot.status || slot.CurrentStatus || '').toLowerCase();
+                  const bg = st === 'available' ? '#DCFCE7' : st.includes('reserv') ? '#FEF3C7' : '#FEE2E2';
+                  const fg = st === 'available' ? '#15803D' : st.includes('reserv') ? '#B45309' : '#B91C1C';
+                  return (
+                    <View
+                      key={slot._id || slot.id}
+                      style={{
+                        minWidth: 44,
+                        paddingVertical: 6,
+                        paddingHorizontal: 6,
+                        borderRadius: 8,
+                        backgroundColor: bg,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: fg }}>
+                        {slot.slotNumber || slot.id}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 14, marginTop: 10 }}>
+                <Text style={{ fontSize: 10, color: '#15803D', fontWeight: '700' }}>● Available</Text>
+                <Text style={{ fontSize: 10, color: '#B45309', fontWeight: '700' }}>● Reserved</Text>
+                <Text style={{ fontSize: 10, color: '#B91C1C', fontWeight: '700' }}>● Occupied</Text>
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* ─── Driver Reviews & Rating Summary ─── */}
+        {reviews.length > 0 && (
+          <View style={{ marginBottom: Spacing.lg }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Star size={16} color={Colors.primaryYellow} fill={Colors.primaryYellow} />
+                <Text style={styles.sectionTitle}>Driver Reviews ({avgRating.toFixed(1)}★)</Text>
+              </View>
+              <Text style={styles.floorCountText}>{reviews.length} ratings</Text>
+            </View>
+            {reviews.slice(0, 3).map((r) => (
+              <Card key={r._id} style={{ padding: 12, marginBottom: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: Colors.textPrimary }}>
+                    {r.userId?.fullName || r.userId?.name || 'Drivix Driver'}
+                  </Text>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#D97706' }}>{r.rating} ★</Text>
+                </View>
+                {r.comment ? (
+                  <Text style={{ fontSize: 12, color: Colors.textSecondary }}>{r.comment}</Text>
+                ) : null}
+              </Card>
+            ))}
+          </View>
         )}
 
         {/* Notice on Drivix Booking Policy */}

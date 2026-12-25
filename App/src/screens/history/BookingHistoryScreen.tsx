@@ -28,17 +28,19 @@ import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { bookingApi } from '../../api/bookingApi';
+import { washApi, CarSpaBookingRecord } from '../../api/washApi';
 import { Booking } from '../../types';
 
 interface BookingHistoryScreenProps {
   navigation: any;
 }
 
-type TabCategory = 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+type TabCategory = 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'CAR SPA';
 
 export const BookingHistoryScreen: React.FC<BookingHistoryScreenProps> = ({ navigation }) => {
   const [selectedTab, setSelectedTab] = useState<TabCategory>('UPCOMING');
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [spaBookings, setSpaBookings] = useState<CarSpaBookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,11 +48,17 @@ export const BookingHistoryScreen: React.FC<BookingHistoryScreenProps> = ({ navi
   const fetchBookings = useCallback(async () => {
     try {
       setError(null);
-      const res = await bookingApi.getMyBookings();
+      const [res, spaRes] = await Promise.all([
+        bookingApi.getMyBookings(),
+        washApi.getMyCarSpaBookings(),
+      ]);
       if (Array.isArray(res)) {
         setBookings(res);
       } else if ((res as any)?.data && Array.isArray((res as any).data)) {
         setBookings((res as any).data);
+      }
+      if (Array.isArray(spaRes)) {
+        setSpaBookings(spaRes);
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Could not load your bookings. Pull down to retry.');
@@ -315,6 +323,29 @@ export const BookingHistoryScreen: React.FC<BookingHistoryScreenProps> = ({ navi
       const s = String(b.status || '').toLowerCase();
       return s === 'cancelled' || s === 'rejected' || s === 'expired';
     }).length,
+    'CAR SPA': spaBookings.length,
+  };
+
+  const handleCancelSpaBooking = (spa: CarSpaBookingRecord) => {
+    Alert.alert(
+      'Cancel Car Spa Slot',
+      `Cancel ${spa.bookingRef} at ${spa.centerName}?`,
+      [
+        { text: 'Keep Slot', style: 'cancel' },
+        {
+          text: 'Cancel Slot',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await washApi.cancelCarSpaBooking(spa._id);
+              fetchBookings();
+            } catch (err: any) {
+              Alert.alert('Error', err?.response?.data?.message || 'Could not cancel Car Spa booking.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -329,7 +360,7 @@ export const BookingHistoryScreen: React.FC<BookingHistoryScreenProps> = ({ navi
 
       {/* Tabs */}
       <View style={styles.tabContainer}>
-        {(['UPCOMING', 'ACTIVE', 'COMPLETED', 'CANCELLED'] as TabCategory[]).map((tab) => {
+        {(['UPCOMING', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'CAR SPA'] as TabCategory[]).map((tab) => {
           const isActive = selectedTab === tab;
           return (
             <TouchableOpacity
@@ -354,7 +385,56 @@ export const BookingHistoryScreen: React.FC<BookingHistoryScreenProps> = ({ navi
       </View>
 
       {/* Content */}
-      {loading ? (
+      {selectedTab === 'CAR SPA' ? (
+        <FlatList
+          data={spaBookings}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={{ padding: Spacing.lg, paddingBottom: 40 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryYellow} />}
+          ListEmptyComponent={
+            <EmptyState
+              title="No Car Spa Bookings"
+              description="Book a wash, detailing, or PPF slot from Drivix Car Spa."
+            />
+          }
+          renderItem={({ item }) => (
+            <Card style={styles.bookingCard}>
+              <View style={styles.cardHeader}>
+                <View style={styles.hubTitleWrap}>
+                  <Sparkles size={16} color={Colors.primaryYellow} style={{ marginRight: 6 }} />
+                  <Text style={styles.hubName} numberOfLines={1}>{item.centerName}</Text>
+                </View>
+                <Badge
+                  label={item.status}
+                  variant={item.status === 'Confirmed' ? 'available' : item.status === 'Cancelled' ? 'occupied' : 'neutral'}
+                />
+              </View>
+              <Text style={styles.infoSub}>Ref: {item.bookingRef} • {item.scheduledDate} at {item.timeSlot}</Text>
+              <View style={[styles.bottomRow, { marginTop: 10 }]}>
+                <View style={styles.vehiclePill}>
+                  <Car size={13} color={Colors.textPrimary} />
+                  <Text style={styles.vehicleText}>{item.vehicleNumber || item.vehicleType.toUpperCase()}</Text>
+                </View>
+                <View style={styles.priceWrap}>
+                  <Text style={styles.priceLabel}>Est:</Text>
+                  <Text style={styles.priceVal}>₹{item.estimatedPrice}</Text>
+                </View>
+              </View>
+              {item.status === 'Confirmed' && (
+                <View style={styles.actionRow}>
+                  <Button
+                    title="Cancel Slot"
+                    variant="outline"
+                    size="sm"
+                    style={{ flex: 1 }}
+                    onPress={() => handleCancelSpaBooking(item)}
+                  />
+                </View>
+              )}
+            </Card>
+          )}
+        />
+      ) : loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={Colors.primaryYellow} />
           <Text style={styles.loadingText}>Loading bookings...</Text>
@@ -428,6 +508,8 @@ const styles = StyleSheet.create({
   },
   tabContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 6,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,

@@ -23,11 +23,13 @@ import {
   QrCode,
   ShieldCheck,
 } from 'lucide-react-native';
+import * as Speech from 'expo-speech';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Typography } from '../../theme/typography';
 import { Header, Card, Button, Badge } from '../../components/common';
 import { bookingApi } from '../../api/bookingApi';
+import { launchMobileLiveGpsNavigation } from '../../services/navigation';
 import { Booking, SlotAllocationResult } from '../../types';
 
 export interface NavigationScreenProps {
@@ -57,15 +59,11 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
     : 77.4820;
 
   const handleLaunchExternalGps = () => {
-    const label = encodeURIComponent(hubName);
-    const url = Platform.select({
-      ios: `maps:0,0?q=${label}@${lat},${lng}`,
-      android: `geo:0,0?q=${lat},${lng}(${label})`,
-      default: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+    launchMobileLiveGpsNavigation({
+      latitude: lat,
+      longitude: lng,
+      locationName: hubName,
     });
-    if (url) {
-      Linking.openURL(url).catch((err) => console.warn('Could not launch GPS navigation:', err));
-    }
   };
 
   const handleConfirmArrival = async () => {
@@ -81,6 +79,15 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
           qrToken: res.qrToken,
         };
         setCurrentBooking(updated);
+        try {
+          Speech.stop();
+          Speech.speak(`Slot ${res.slotNumber} assigned on Floor ${res.floorName}. Proceed to the entry barrier.`, {
+            language: 'en-IN',
+            rate: 0.95,
+          });
+        } catch {
+          // Speech optional fallback
+        }
         Alert.alert(
           'Slot Assigned Successfully!',
           `You have been allocated Slot ${res.slotNumber} on Floor ${res.floorName}. Boom gate will open upon reading your plate.`
