@@ -14,11 +14,8 @@ except ImportError:
 
 from feature_engineering import FEATURE_COLUMNS_RAW
 
-# Default connection settings
-DEFAULT_MONGO_URI = (
-    os.getenv("MONGO_URI") or
-    "mongodb+srv://drivixmobility_db_user:X9lvJNDZ1RUknC4N@drivix.irkmtpg.mongodb.net/drivix"
-)
+# Default connection settings (MONGO_URI must be provided via environment)
+DEFAULT_MONGO_URI = os.getenv("MONGO_URI")
 DEFAULT_DB_NAME = os.getenv("MONGO_DB_NAME", "drivix")
 
 
@@ -40,6 +37,10 @@ class DrivixDatabaseConnector:
         """Establishes MongoDB connection with timeout guard."""
         if not PYMONGO_AVAILABLE:
             print("[DB Connector] Warning: pymongo is not installed.")
+            return False
+
+        if not self.mongo_uri:
+            print("[DB Connector] Warning: MONGO_URI is not configured.")
             return False
 
         try:

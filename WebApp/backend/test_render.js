@@ -1,24 +1,27 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 const User = mongoose.model('User', new mongoose.Schema({}, { strict: false }));
 const ParkingLocation = mongoose.model('ParkingLocation', new mongoose.Schema({}, { strict: false }));
 const ParkingFloor = mongoose.model('ParkingFloor', new mongoose.Schema({}, { strict: false }));
 
-const MONGO_URI = 'mongodb+srv://drivixmobility_db_user:X9lvJNDZ1RUknC4N@drivix.irkmtpg.mongodb.net/drivix';
+const MONGO_URI = process.env.MONGO_URI;
+const TEST_ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL;
+const TEST_ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD;
+
+if (!MONGO_URI || !TEST_ADMIN_EMAIL || !TEST_ADMIN_PASSWORD) {
+  console.error('❌ MONGO_URI, TEST_ADMIN_EMAIL, and TEST_ADMIN_PASSWORD environment variables are required.');
+  process.exit(1);
+}
 
 async function test() {
   try {
     await mongoose.connect(MONGO_URI);
     console.log('📡 Connected.');
 
-    // 1. Hash password123 and update drivixmobility@gmail.com
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash('password123', salt);
-    await User.findOneAndUpdate({ email: 'drivixmobility@gmail.com' }, { password: hashedPassword });
-    console.log('Password updated for drivixmobility@gmail.com.');
-
-    // 2. Login on Render to get token
+    // Login on Render using explicitly provided credentials (never overwrite passwords in scripts)
     console.log('Logging in on Render...');
     const loginRes = await fetch('https://drivix-backend-0qvx.onrender.com/api/v1/auth/login', {
       method: 'POST',
@@ -26,8 +29,8 @@ async function test() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        email: 'drivixmobility@gmail.com',
-        password: 'password123'
+        email: TEST_ADMIN_EMAIL,
+        password: TEST_ADMIN_PASSWORD
       })
     });
 

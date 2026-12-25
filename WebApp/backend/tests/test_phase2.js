@@ -12,7 +12,11 @@ import { createBooking, assignSlot, confirmArrival } from '../controllers/bookin
 
 dotenv.config();
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://drivixmobility_db_user:X9lvJNDZ1RUknC4N@drivix.irkmtpg.mongodb.net/drivix';
+const MONGO_URI = process.env.MONGO_URI;
+if (!MONGO_URI) {
+  console.error('❌ MONGO_URI environment variable is required to run Phase 2 integration tests.');
+  process.exit(1);
+}
 
 async function runTests() {
   console.log('🧪 Starting Phase 2 Integration Tests (AI Dynamic Slot Allocation)...');

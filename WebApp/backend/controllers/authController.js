@@ -63,21 +63,17 @@ export const authGoogle = async (req, res) => {
     const data = await authService.authGoogle({ credential });
     res.json(data);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(401).json({ message: error.message });
   }
 };
 
-// @desc    Auth/Register user via Phone Login (after client OTP verify)
+// @desc    Auth/Register user via Phone Login (disabled until server-side OTP verification)
 // @route   POST /api/auth/phone
 // @access  Public
 export const authPhone = async (req, res) => {
-  try {
-    const { mobile } = req.body;
-    const data = await authService.authPhone({ mobile });
-    res.json(data);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  return res.status(403).json({
+    message: 'Phone authentication is temporarily disabled until server-side OTP verification is configured.'
+  });
 };
 
 // @desc    Update user profile details

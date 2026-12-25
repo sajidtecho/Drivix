@@ -11,7 +11,11 @@ import { simulateEntry, simulateExit } from '../controllers/gateController.js';
 
 dotenv.config();
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://drivixmobility_db_user:X9lvJNDZ1RUknC4N@drivix.irkmtpg.mongodb.net/drivix';
+const MONGO_URI = process.env.MONGO_URI;
+if (!MONGO_URI) {
+  console.error('❌ MONGO_URI environment variable is required to run Phase 3 integration tests.');
+  process.exit(1);
+}
 
 async function runTests() {
   console.log('🧪 Starting Phase 3 Integration Tests (ANPR Simulator Gate)...');

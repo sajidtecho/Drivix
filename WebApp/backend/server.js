@@ -42,14 +42,43 @@ connectDB().then(async () => {
 }).catch(err => console.error('Database connection error during seeding:', err));
 
 const app = express();
+// Trust first reverse proxy (Render / Vercel) so req.ip reflects the real client IP for rate limiting
+app.set('trust proxy', 1);
 // Port configuration
 const PORT = process.env.PORT || 5000;
+
+// Restricted CORS allowlist (override/extend via comma-separated CORS_ORIGINS env var)
+const defaultAllowedOrigins = [
+  'https://drivix-pearl.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5000',
+  'http://localhost:3000',
+];
+const extraAllowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...extraAllowedOrigins]);
+
+const corsOriginValidator = (origin, callback) => {
+  // Allow requests without Origin header (mobile apps, server-to-server, health checks)
+  if (!origin || allowedOrigins.has(origin)) {
+    return callback(null, true);
+  }
+  return callback(new Error(`CORS policy: origin '${origin}' is not allowed`));
+};
 
 // Security Middlewares
 app.use(helmet({
   crossOriginResourcePolicy: false
 }));
-app.use(cors());
+app.use(cors({
+  origin: corsOriginValidator,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(morgan('dev'));
@@ -102,8 +131,9 @@ app.use(errorHandler);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: corsOriginValidator,
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 });
 app.set('socketio', io);

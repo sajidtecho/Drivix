@@ -2,15 +2,20 @@ import { initializeApp } from "firebase/app";
 import { getFirestore, collection, getDocs } from "firebase/firestore";
 import fs from "fs";
 
-// 1. Your Firebase Config 
+// 1. Firebase Config loaded from environment variables
 const firebaseConfig = {
-    apiKey: "AIzaSyAL2JrL7YR55GaFAMg2klKh3oB1eCU2xGk",
-    authDomain: "drivix-3ad9f.firebaseapp.com",
-    projectId: "drivix-3ad9f",
-    storageBucket: "drivix-3ad9f.firebasestorage.app",
-    messagingSenderId: "512528352400",
-    appId: "1:512528352400:web:642f66db5163575c43c415"
+    apiKey: process.env.FIREBASE_API_KEY,
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+    appId: process.env.FIREBASE_APP_ID
 };
+
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+    console.error("❌ FIREBASE_API_KEY and FIREBASE_PROJECT_ID environment variables are required.");
+    process.exit(1);
+}
 
 // 2. Initialize
 const app = initializeApp(firebaseConfig);

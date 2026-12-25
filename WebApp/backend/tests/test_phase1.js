@@ -10,7 +10,11 @@ import { createBooking, vacateBooking, extendBooking } from '../controllers/book
 
 dotenv.config();
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://drivixmobility_db_user:X9lvJNDZ1RUknC4N@drivix.irkmtpg.mongodb.net/drivix';
+const MONGO_URI = process.env.MONGO_URI;
+if (!MONGO_URI) {
+  console.error('❌ MONGO_URI environment variable is required to run Phase 1 integration tests.');
+  process.exit(1);
+}
 
 async function runTests() {
   console.log('🧪 Starting Phase 1 Integration Tests...');

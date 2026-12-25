@@ -42,7 +42,7 @@ const connectDB = async () => {
   const ATLAS_URI = process.env.MONGO_URI;
   const LOCAL_URI = process.env.MONGO_LOCAL_URI || 'mongodb://127.0.0.1:27017/drivix';
   
-  console.log('ATLAS_URI check:', ATLAS_URI || 'undefined');
+  console.log('ATLAS_URI check:', ATLAS_URI ? 'configured' : 'undefined');
   // --- 1. Try Atlas first ---
   if (ATLAS_URI) {
     try {

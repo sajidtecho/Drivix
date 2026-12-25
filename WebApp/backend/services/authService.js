@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import * as userRepository from '../repositories/userRepository.js';
@@ -130,26 +131,36 @@ export const authGoogle = async ({ credential }) => {
   }
 
   const payload = await response.json();
-  const { email, name, picture } = payload;
+  const { email, name, picture, email_verified: emailVerified, aud } = payload;
 
-  if (!email) {
-    throw new Error('Email address not found in Google account metadata');
+  const isEmailVerified = emailVerified === true || emailVerified === 'true';
+  if (!email || !isEmailVerified) {
+    throw new Error('Verified Google email address is required');
   }
 
-  let user = await userRepository.findByEmail(email);
+  const expectedClientId = process.env.GOOGLE_CLIENT_ID;
+  if (expectedClientId && aud !== expectedClientId) {
+    throw new Error('Google token audience mismatch');
+  } else if (!expectedClientId && process.env.NODE_ENV === 'production') {
+    console.warn('⚠️ GOOGLE_CLIENT_ID is not set; skipping Google token audience validation.');
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  let user = await userRepository.findByEmail(normalizedEmail);
 
   if (!user) {
-    const role = email === 'drivixmobility@gmail.com' ? 'admin' : 'user';
-    const randomPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8);
+    const role = normalizedEmail === 'drivixmobility@gmail.com' ? 'admin' : 'user';
+    const randomPassword = crypto.randomBytes(32).toString('hex');
 
     user = await userRepository.createUser({
       fullName: name || 'Google User',
       name: name || 'Google User',
-      email,
+      email: normalizedEmail,
       password: randomPassword,
       mobile: '',
       city: '',
       profileImage: picture || '',
+      isVerified: true,
       role
     });
   }
@@ -171,38 +182,8 @@ export const authGoogle = async ({ credential }) => {
   };
 };
 
-export const authPhone = async ({ mobile }) => {
-  let user = await userRepository.findByMobile(mobile);
-
-  if (!user) {
-    const randomPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8);
-
-    user = await userRepository.createUser({
-      fullName: 'Mobile User',
-      name: 'Mobile User',
-      password: randomPassword,
-      mobile,
-      city: '',
-      role: 'user'
-    });
-  }
-
-  return {
-    _id: user._id,
-    fullName: user.fullName,
-    name: user.name,
-    email: user.email,
-    mobile: user.mobile,
-    city: user.city,
-    role: user.role,
-    isProfileCompleted: user.isProfileCompleted || false,
-    walletBalance: user.walletBalance,
-    vehicles: user.vehicles,
-    documents: user.documents,
-    membershipType: user.membershipType,
-    isVerified: user.isVerified,
-    token: generateToken(user._id)
-  };
+export const authPhone = async () => {
+  throw new Error('Phone authentication is disabled until server-side OTP verification is configured.');
 };
 
 export const updateUserProfile = async (userId, updateData) => {
@@ -215,7 +196,7 @@ export const updateUserProfile = async (userId, updateData) => {
     user.name = updateData.name || updateData.fullName;
     user.fullName = updateData.fullName || updateData.name;
   }
-  user.email = updateData.email || user.email;
+  // Do not allow arbitrary email/role/walletBalance mutations via profile update
   user.mobile = updateData.mobile || user.mobile;
   user.city = updateData.city || user.city;
   user.drivingLicence = updateData.drivingLicence || user.drivingLicence;
@@ -258,10 +239,6 @@ export const updateUserProfile = async (userId, updateData) => {
   if (updateData.preferences) user.preferences = updateData.preferences;
   if (updateData.notifications) user.notifications = updateData.notifications;
   
-  if (updateData.walletBalance !== undefined) {
-    user.walletBalance = updateData.walletBalance;
-  }
-
   if (updateData.password) {
     user.password = updateData.password;
   }
@@ -383,7 +360,7 @@ export const resendEmailOtp = async (email) => {
     throw new Error('User not found.');
   }
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = crypto.randomInt(100000, 1000000).toString();
   const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
   user.emailOtp = otp;
@@ -394,8 +371,12 @@ export const resendEmailOtp = async (email) => {
     await sendOtpEmail(user.email, user.fullName, otp);
     return { message: 'Verification OTP sent to your email.' };
   } catch (emailError) {
-    console.warn('⚠️ SMTP Email delivery failed. Falling back to console log. Generated OTP for resend:', otp);
-    return { message: 'SMTP settings missing. Verification OTP printed to backend console.' };
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('⚠️ SMTP Email delivery failed. Generated OTP for local dev:', otp);
+    } else {
+      console.error('❌ SMTP Email delivery failed during OTP resend:', emailError.message);
+    }
+    throw new Error('Unable to send verification email right now. Please try again later.');
   }
 };
 
@@ -409,7 +390,7 @@ export const sendPublicEmailOtp = async (email) => {
     throw new Error('Email already registered');
   }
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = crypto.randomInt(100000, 1000000).toString();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
   await emailOtpRepository.createOrUpdateOtp(email, { otp, expiresAt, isVerified: false });
@@ -418,8 +399,12 @@ export const sendPublicEmailOtp = async (email) => {
     await sendOtpEmail(email, 'Drivix User', otp);
     return { message: 'Verification OTP sent to your email.' };
   } catch (emailError) {
-    console.warn('⚠️ SMTP Email delivery failed. Falling back to console log. Generated OTP:', otp);
-    return { message: 'SMTP settings missing. Verification OTP printed to backend console.' };
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('⚠️ SMTP Email delivery failed. Generated OTP for local dev:', otp);
+    } else {
+      console.error('❌ SMTP Email delivery failed during public OTP send:', emailError.message);
+    }
+    throw new Error('Unable to send verification email right now. Please try again later.');
   }
 };
 

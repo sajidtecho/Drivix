@@ -9,7 +9,7 @@ import { GoogleMap, useJsApiLoader, MarkerF, InfoWindowF } from '@react-google-m
 import { API_BASE_URL } from '../../config';
 import { launchLiveGpsNavigation } from '../../utils/navigationUtils';
 
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyD45w3pytPwzXDg9Xk8veMXeJBdwtodkqw';
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
 // Custom sleek dark mode map styling array for Google Maps
 const DARK_GOOGLE_MAP_STYLES = [
