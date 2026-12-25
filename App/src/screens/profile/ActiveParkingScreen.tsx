@@ -7,9 +7,12 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Image,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Clock,
   Car,
@@ -24,12 +27,17 @@ import {
   Sparkles,
   Zap,
   Check,
+  Camera,
+  WifiOff,
+  Trash2,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Typography } from '../../theme/typography';
 import { Header, Card, Button, Badge, BottomSheet } from '../../components/common';
 import { bookingApi } from '../../api/bookingApi';
+import { storage } from '../../services/storage';
+import { socketService } from '../../services/socket';
 import { Booking } from '../../types';
 
 export interface ActiveParkingScreenProps {
@@ -82,6 +90,89 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
     return services.some((s) => typeof s === 'string' && s.toLowerCase().includes('wash'));
   });
   const [orderingWash, setOrderingWash] = useState<boolean>(false);
+  const [isOfflineCache, setIsOfflineCache] = useState<boolean>(false);
+
+  // "Find My Parked Car" Pin State (persisted per booking in AsyncStorage)
+  const [pinFloor, setPinFloor] = useState<string>('');
+  const [pinPillar, setPinPillar] = useState<string>('');
+  const [pinNote, setPinNote] = useState<string>('');
+  const [pinPhotoUri, setPinPhotoUri] = useState<string | null>(null);
+  const [pinSaved, setPinSaved] = useState<boolean>(false);
+
+  const pinStorageKey = React.useMemo(() => {
+    const id = getCleanBookingId(currentBooking, bookingId);
+    return id ? `drivix_parked_car_pin_${id}` : 'drivix_parked_car_pin_default';
+  }, [currentBooking, bookingId]);
+
+  // Load saved parked-car pin from local storage
+  useEffect(() => {
+    let mounted = true;
+    storage.getItem<any>(pinStorageKey).then((saved) => {
+      if (mounted && saved) {
+        setPinFloor(saved.floor || '');
+        setPinPillar(saved.pillar || '');
+        setPinNote(saved.note || '');
+        setPinPhotoUri(saved.photoUri || null);
+        setPinSaved(true);
+      }
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [pinStorageKey]);
+
+  const handleSaveCarPin = async () => {
+    await storage.saveItem(pinStorageKey, {
+      floor: pinFloor.trim(),
+      pillar: pinPillar.trim(),
+      note: pinNote.trim(),
+      photoUri: pinPhotoUri,
+      savedAt: new Date().toISOString(),
+    });
+    setPinSaved(true);
+    Alert.alert('Parked Car Saved', 'Your floor, pillar, and photo note are saved offline for quick lookup.');
+  };
+
+  const handlePickCarPhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (perm.status !== 'granted') {
+        const libPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (libPerm.status !== 'granted') {
+          Alert.alert('Permission Needed', 'Please allow camera or gallery access to save a parking spot photo.');
+          return;
+        }
+        const picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 0.5,
+        });
+        if (!picked.canceled && picked.assets?.[0]?.uri) {
+          setPinPhotoUri(picked.assets[0].uri);
+          setPinSaved(false);
+        }
+        return;
+      }
+
+      const captured = await ImagePicker.launchCameraAsync({
+        quality: 0.5,
+      });
+      if (!captured.canceled && captured.assets?.[0]?.uri) {
+        setPinPhotoUri(captured.assets[0].uri);
+        setPinSaved(false);
+      }
+    } catch {
+      Alert.alert('Photo Unavailable', 'Could not open the camera on this device.');
+    }
+  };
+
+  const handleClearCarPin = async () => {
+    await storage.removeItem(pinStorageKey);
+    setPinFloor('');
+    setPinPillar('');
+    setPinNote('');
+    setPinPhotoUri(null);
+    setPinSaved(false);
+  };
 
   // Live countdown timer
   useEffect(() => {
@@ -91,31 +182,71 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
     return () => clearInterval(interval);
   }, []);
 
-  // Sync fresh booking data from backend API on mount
+  // Sync fresh booking data from backend API on mount, with offline cache fallback for basement garages
   useEffect(() => {
     const targetId = getCleanBookingId(currentBooking, bookingId);
-    if (!targetId) return;
+    const cacheKey = targetId ? `drivix_cached_booking_${targetId}` : 'drivix_cached_active_booking';
 
     const fetchLatestDetails = async () => {
       try {
         const myBookings = await bookingApi.getMyBookings();
         if (Array.isArray(myBookings)) {
-          const match = myBookings.find(
-            (b) => b._id === targetId || b.bookingId === targetId || (b as any).id === targetId
-          );
+          const match = targetId
+            ? myBookings.find(
+                (b) => b._id === targetId || b.bookingId === targetId || (b as any).id === targetId
+              )
+            : myBookings[0];
           if (match) {
             setCurrentBooking(match);
+            setIsOfflineCache(false);
             if (match.duration) {
               setSecondsRemaining(Math.max(0, match.duration * 3600));
             }
+            await storage.saveItem(cacheKey, match);
+            await storage.saveItem('drivix_cached_active_booking', match);
           }
         }
-      } catch (err) {
-        console.warn('ActiveParkingScreen: Could not refresh fresh booking data:', err);
+      } catch {
+        // Basement / poor signal fallback: restore last known active booking + QR locally
+        const cached =
+          (await storage.getItem<Booking>(cacheKey)) ||
+          (await storage.getItem<Booking>('drivix_cached_active_booking'));
+        if (cached) {
+          setCurrentBooking(cached);
+          setIsOfflineCache(true);
+        }
       }
     };
 
     fetchLatestDetails();
+
+    // Real-time Socket.IO sync for live slot assignments & arrival confirmation prompts
+    const onSlotUpdated = (payload: any) => {
+      const bookingFacility =
+        (typeof currentBooking.locationId === 'object'
+          ? (currentBooking.locationId as any)?._id
+          : currentBooking.locationId) || '';
+      if (payload?.id && payload?.id === currentBooking.slotId && String(payload?.facilityId) === String(bookingFacility)) {
+        fetchLatestDetails();
+      }
+    };
+
+    const onArrivalPrompt = (payload: any) => {
+      if (payload?.bookingId === targetId || payload?.customId === currentBooking.bookingId) {
+        Alert.alert(
+          'Arrival Reminder',
+          payload.message || 'Your parking reservation is starting soon. Head to the gate when ready.'
+        );
+      }
+    };
+
+    socketService.on('slotStatusUpdated', onSlotUpdated);
+    socketService.on('arrivalConfirmationPrompt', onArrivalPrompt);
+
+    return () => {
+      socketService.off('slotStatusUpdated', onSlotUpdated);
+      socketService.off('arrivalConfirmationPrompt', onArrivalPrompt);
+    };
   }, [bookingId]);
 
   const handleCancelBooking = async () => {
@@ -424,9 +555,17 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
 
         {/* ─── Gate QR Ticket Pass ─── */}
         <Card style={styles.qrCard}>
-          <Text style={styles.qrCardTitle}>Boom Gate Scanner Pass</Text>
+          <View style={styles.qrHeaderRow}>
+            <Text style={styles.qrCardTitle}>Boom Gate Scanner Pass</Text>
+            {isOfflineCache && (
+              <View style={styles.offlineBadge}>
+                <WifiOff size={11} color="#B45309" style={{ marginRight: 4 }} />
+                <Text style={styles.offlineBadgeText}>Offline Copy</Text>
+              </View>
+            )}
+          </View>
           <Text style={styles.qrCardSubtitle}>
-            Scan at entry or exit barrier terminal if plate camera requires backup
+            Saved locally so you can scan even inside low-signal basement garages
           </Text>
 
           <View style={styles.qrWrapper}>
@@ -438,6 +577,73 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
             />
           </View>
           <Text style={styles.plateTag}>{currentBooking.vehicleNumber}</Text>
+        </Card>
+
+        {/* ─── Find My Parked Car (Offline Pin & Photo) ─── */}
+        <Card style={styles.pinCard}>
+          <View style={styles.pinHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <MapPin size={16} color={Colors.primaryYellow} />
+              <Text style={styles.pinCardTitle}>Find My Parked Car</Text>
+            </View>
+            {pinSaved && (
+              <TouchableOpacity onPress={handleClearCarPin} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                <Trash2 size={15} color="#EF4444" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.pinCardSubtitle}>
+            Save your exact floor, pillar &amp; photo offline — never forget where you parked.
+          </Text>
+
+          <View style={styles.pinInputsRow}>
+            <TextInput
+              style={styles.pinInput}
+              placeholder="Floor (e.g. B2)"
+              placeholderTextColor="#9CA3AF"
+              value={pinFloor}
+              onChangeText={(t) => {
+                setPinFloor(t);
+                setPinSaved(false);
+              }}
+            />
+            <TextInput
+              style={styles.pinInput}
+              placeholder="Pillar (e.g. C-14)"
+              placeholderTextColor="#9CA3AF"
+              value={pinPillar}
+              onChangeText={(t) => {
+                setPinPillar(t);
+                setPinSaved(false);
+              }}
+            />
+          </View>
+
+          <TextInput
+            style={[styles.pinInput, { marginTop: 8 }]}
+            placeholder="Landmark note (e.g. Near Lift Lobby A)"
+            placeholderTextColor="#9CA3AF"
+            value={pinNote}
+            onChangeText={(t) => {
+              setPinNote(t);
+              setPinSaved(false);
+            }}
+          />
+
+          {pinPhotoUri ? (
+            <Image source={{ uri: pinPhotoUri }} style={styles.pinPhotoPreview} resizeMode="cover" />
+          ) : null}
+
+          <View style={styles.pinActionsRow}>
+            <TouchableOpacity style={styles.pinPhotoBtn} onPress={handlePickCarPhoto} activeOpacity={0.85}>
+              <Camera size={15} color="#171717" />
+              <Text style={styles.pinPhotoBtnText}>{pinPhotoUri ? 'Retake Photo' : 'Add Photo'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.pinSaveBtn} onPress={handleSaveCarPin} activeOpacity={0.85}>
+              <Check size={15} color="#171717" />
+              <Text style={styles.pinSaveBtnText}>{pinSaved ? 'Saved Offline' : 'Save Pin'}</Text>
+            </TouchableOpacity>
+          </View>
         </Card>
 
         {/* ─── Action Controls ─── */}
@@ -881,5 +1087,103 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     color: '#111827',
+  },
+  qrHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  offlineBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  offlineBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  pinCard: {
+    marginTop: Spacing.md,
+    padding: Spacing.md,
+  },
+  pinHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  pinCardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  pinCardSubtitle: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginBottom: 10,
+  },
+  pinInputsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pinInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    backgroundColor: '#F9FAFB',
+  },
+  pinPhotoPreview: {
+    width: '100%',
+    height: 140,
+    borderRadius: BorderRadius.md,
+    marginTop: 10,
+  },
+  pinActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  pinPhotoBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  pinPhotoBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#171717',
+  },
+  pinSaveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    backgroundColor: Colors.primaryYellow,
+  },
+  pinSaveBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#171717',
   },
 });

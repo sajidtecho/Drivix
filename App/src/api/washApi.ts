@@ -1,6 +1,21 @@
 import { apiClient } from './client';
 import { CarWashCenter } from '../types';
 
+export interface CarSpaBookingRecord {
+  _id: string;
+  bookingRef: string;
+  centerId: string;
+  centerName: string;
+  vehicleType: 'car' | 'bike' | 'bus_truck';
+  vehicleNumber: string;
+  serviceName: string;
+  scheduledDate: string;
+  timeSlot: string;
+  estimatedPrice: number;
+  status: 'Confirmed' | 'Completed' | 'Cancelled';
+  createdAt: string;
+}
+
 export const washApi = {
   getWashCenters: async (params?: { vehicleType?: string; city?: string; service?: string; search?: string }): Promise<CarWashCenter[]> => {
     try {
@@ -22,8 +37,33 @@ export const washApi = {
       }
       return [];
     } catch {
-      // Return empty array when no data exists or API is unreachable (no mock data)
       return [];
     }
+  },
+
+  createCarSpaBooking: async (payload: {
+    centerId: string;
+    vehicleType: 'car' | 'bike' | 'bus_truck';
+    vehicleNumber?: string;
+    serviceName?: string;
+    scheduledDate: string;
+    timeSlot: string;
+  }): Promise<CarSpaBookingRecord> => {
+    const res = await apiClient.post<{ success: boolean; data: CarSpaBookingRecord }>('/car-spa/bookings', payload);
+    return res.data.data;
+  },
+
+  getMyCarSpaBookings: async (): Promise<CarSpaBookingRecord[]> => {
+    try {
+      const res = await apiClient.get<{ success: boolean; data: CarSpaBookingRecord[] }>('/car-spa/bookings/my');
+      return Array.isArray(res.data?.data) ? res.data.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  cancelCarSpaBooking: async (id: string): Promise<CarSpaBookingRecord> => {
+    const res = await apiClient.patch<{ success: boolean; data: CarSpaBookingRecord }>(`/car-spa/bookings/${id}/cancel`);
+    return res.data.data;
   },
 };

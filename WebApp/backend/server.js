@@ -19,6 +19,8 @@ import partnerRoutes from './routes/partnerRoutes.js';
 import fastagRoutes from './routes/fastagRoutes.js';
 import gateRoutes from './routes/gateRoutes.js';
 import washCenterRoutes from './routes/washCenterRoutes.js';
+import promoRoutes, { seedDefaultPromos } from './routes/promoRoutes.js';
+import reviewRoutes from './routes/reviewRoutes.js';
 import { seedBanners } from './utils/seedBanners.js';
 import { seedPlaces } from './controllers/placeController.js';
 import { seedCarWashCenters } from './utils/seedCarWashCenters.js';
@@ -38,6 +40,7 @@ connectDB().then(async () => {
   seedBanners();
   seedPlaces();
   seedCarWashCenters();
+  seedDefaultPromos();
   runDatabaseMigration();
 }).catch(err => console.error('Database connection error during seeding:', err));
 
@@ -122,6 +125,8 @@ app.use('/api/v1/partners', partnerRoutes);
 app.use('/api/v1/fastags', fastagRoutes);
 app.use('/api/v1/gate', gateRoutes);
 app.use(['/api/v1/car-spa', '/api/v1/wash-centers'], washCenterRoutes);
+app.use('/api/v1/promos', promoRoutes);
+app.use('/api/v1/reviews', reviewRoutes);
 
 // Centralized Error Handling Middlewares
 app.use(notFound);

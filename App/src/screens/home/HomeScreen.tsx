@@ -34,6 +34,8 @@ import {
   Tag,
   Check,
   Award,
+  Heart,
+  RotateCcw,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
@@ -57,6 +59,7 @@ import {
 } from '../../services/vehicleUtilities';
 import { IN_HUB_VEHICLE_SERVICES } from '../../services/vehicleCareServices';
 import { getUserLiveLocation, UserCoordinates } from '../../services/locationService';
+import { favoritesService } from '../../services/favoritesService';
 
 export interface HomeScreenProps {
   onNavigateToDiscovery: () => void;
@@ -101,6 +104,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [commuterPassModalVisible, setCommuterPassModalVisible] = useState(false);
   const [selectedPassPlan, setSelectedPassPlan] = useState<'10_days' | 'monthly' | 'fleet'>('monthly');
   const [userCoords, setUserCoords] = useState<UserCoordinates | null>(null);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
 
   const activeVehicle = vehicles[selectedVehicleIdx] || null;
   const currentPlate = activeVehicle?.plate || activeVehicle?.vehicleNumber || '';
@@ -116,6 +120,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       const locData = await parkingApi.getLocations();
       setLocations(locData);
+
+      favoritesService.getFavoriteIds().then(setFavoriteIds).catch(() => {});
 
       if (isAuthenticated) {
         try {
@@ -534,32 +540,104 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
         </TouchableOpacity>
 
-        {/* ─── 7. Recent Bookings Preview ─── */}
+        {/* ─── 6b. Saved Favorites (1-Tap Access) ─── */}
+        {favoriteIds.length > 0 && locations.some((l) => favoriteIds.includes(l._id)) && (
+          <View style={styles.recentSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionHeaderTitle}>SAVED FAVORITE HUBS</Text>
+              <Heart size={13} color="#EF4444" fill="#EF4444" />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {locations
+                .filter((l) => favoriteIds.includes(l._id))
+                .map((hub) => (
+                  <TouchableOpacity
+                    key={hub._id}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      selectHub(hub);
+                      if (onSelectHub) onSelectHub(hub);
+                      else onNavigateToDiscovery();
+                    }}
+                    style={{
+                      backgroundColor: '#FFFBEB',
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      minWidth: 170,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#171717' }} numberOfLines={1}>
+                      {hub.parkingName}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }} numberOfLines={1}>
+                      ₹{hub.hourlyPrice || 30}/hr • {hub.availableSlots ?? 0} free
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* ─── 7. Recent Bookings Preview + 1-Tap Rebook ─── */}
         {isAuthenticated && recentBookings.length > 0 && (
           <View style={styles.recentSection}>
             <Text style={styles.sectionHeaderTitle}>RECENT BOOKINGS</Text>
-            {recentBookings.map((b) => (
-              <Card key={b._id} style={styles.recentCard}>
-                <View style={styles.recentRow}>
-                  <View style={styles.recentInfoCol}>
-                    <Text style={styles.recentHubName}>{b.locationName}</Text>
-                    <Text style={styles.recentTimeText}>
-                      {b.entryDate} at {b.entryTime} • {b.duration}h
-                    </Text>
+            {recentBookings.map((b) => {
+              const matchingHub = locations.find(
+                (l) =>
+                  l.parkingName === b.locationName ||
+                  l._id === (typeof b.parkingHubId === 'string' ? b.parkingHubId : (b.parkingHubId as any)?._id)
+              );
+              return (
+                <Card key={b._id} style={styles.recentCard}>
+                  <View style={styles.recentRow}>
+                    <View style={styles.recentInfoCol}>
+                      <Text style={styles.recentHubName}>{b.locationName}</Text>
+                      <Text style={styles.recentTimeText}>
+                        {b.entryDate} at {b.entryTime} • {b.duration}h
+                      </Text>
+                    </View>
+                    <Badge
+                      label={b.status}
+                      variant={
+                        b.status === 'Checked In' || b.status === 'completed'
+                          ? 'available'
+                          : b.status === 'Confirmed'
+                          ? 'reserved'
+                          : 'neutral'
+                      }
+                    />
                   </View>
-                  <Badge
-                    label={b.status}
-                    variant={
-                      b.status === 'Checked In' || b.status === 'completed'
-                        ? 'available'
-                        : b.status === 'Confirmed'
-                        ? 'reserved'
-                        : 'neutral'
-                    }
-                  />
-                </View>
-              </Card>
-            ))}
+                  {matchingHub && (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        selectHub(matchingHub);
+                        if (onSelectHub) onSelectHub(matchingHub);
+                        else onNavigateToDiscovery();
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        marginTop: 8,
+                        alignSelf: 'flex-start',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: '#FEF3C7',
+                      }}
+                    >
+                      <RotateCcw size={12} color="#171717" />
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#171717' }}>Book Again</Text>
+                    </TouchableOpacity>
+                  )}
+                </Card>
+              );
+            })}
           </View>
         )}
       </ScrollView>

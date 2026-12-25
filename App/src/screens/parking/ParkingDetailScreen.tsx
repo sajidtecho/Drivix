@@ -21,6 +21,7 @@ import {
   Info,
   CheckCircle2,
   AlertTriangle,
+  Heart,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
@@ -31,6 +32,7 @@ import { useBooking } from '../../store/BookingContext';
 import { ParkingLocation, ParkingFloor } from '../../types';
 import { checkIsOnlineBookingAllowed } from '../../services/bookingEligibility';
 import { launchMobileLiveGpsNavigation } from '../../services/navigation';
+import { favoritesService } from '../../services/favoritesService';
 import {
   getUserLiveLocation,
   calculateAccurateDistance,
@@ -52,6 +54,22 @@ export const ParkingDetailScreen: React.FC<ParkingDetailScreenProps> = ({
   const [floors, setFloors] = useState<ParkingFloor[]>([]);
   const [loadingFloors, setLoadingFloors] = useState<boolean>(true);
   const [userCoords, setUserCoords] = useState<UserCoordinates | null>(null);
+  const [isFav, setIsFav] = useState<boolean>(false);
+
+  useEffect(() => {
+    let mounted = true;
+    favoritesService.isFavorite(hub._id).then((val) => {
+      if (mounted) setIsFav(val);
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [hub._id]);
+
+  const handleToggleFavorite = async () => {
+    const nextIds = await favoritesService.toggleFavorite(hub._id);
+    setIsFav(nextIds.includes(hub._id));
+  };
 
   useEffect(() => {
     selectHub(hub);
@@ -96,9 +114,18 @@ export const ParkingDetailScreen: React.FC<ParkingDetailScreenProps> = ({
         subtitle={hub.city ? `${hub.city}, ${hub.state || ''}` : hub.address}
         onBack={onBack}
         rightAction={
-          <TouchableOpacity activeOpacity={0.8} onPress={openInMaps} style={styles.mapIconBtn}>
-            <Navigation size={18} color="#171717" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity activeOpacity={0.8} onPress={handleToggleFavorite} style={styles.mapIconBtn}>
+              <Heart
+                size={18}
+                color={isFav ? '#EF4444' : '#171717'}
+                fill={isFav ? '#EF4444' : 'transparent'}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity activeOpacity={0.8} onPress={openInMaps} style={styles.mapIconBtn}>
+              <Navigation size={18} color="#171717" />
+            </TouchableOpacity>
+          </View>
         }
       />
 

@@ -37,6 +37,7 @@ import {
   calculateAccurateDistance,
   UserCoordinates,
 } from '../../services/locationService';
+import { socketService } from '../../services/socket';
 
 export interface ParkingDiscoveryScreenProps {
   onSelectHub: (hub: ParkingLocation) => void;
@@ -91,6 +92,14 @@ export const ParkingDiscoveryScreen: React.FC<ParkingDiscoveryScreenProps> = ({
 
   useEffect(() => {
     fetchLocations();
+
+    const handleSlotUpdate = () => {
+      fetchLocations();
+    };
+    socketService.on('slotStatusUpdated', handleSlotUpdate);
+    return () => {
+      socketService.off('slotStatusUpdated', handleSlotUpdate);
+    };
   }, []);
 
   const onRefresh = () => {
