@@ -139,9 +139,9 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
           <ArrowLeft size={20} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 10 }}>
-          <Text style={styles.headerTitle}>In-Bay Wash & Car Spa</Text>
+          <Text style={styles.headerTitle}>Car Spa</Text>
           <Text style={styles.headerSubtitle}>
-            Verified wash centres & studios across Delhi NCR
+            Verified wash, detailing &amp; spa studios across Delhi NCR
           </Text>
         </View>
       </View>
@@ -238,8 +238,8 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
         ListEmptyComponent={
           !loading ? (
             <EmptyState
-              title="No Wash Centers Found"
-              description="No facilities found matching your vehicle filter or city. Try switching to 'All'."
+              title="No Car Spa Centres Found"
+              description="No Car Spa studios found matching your vehicle filter or city. Try switching to 'All'."
               actionTitle="Reset Filters"
               onAction={() => {
                 setSelectedVehicle('all');

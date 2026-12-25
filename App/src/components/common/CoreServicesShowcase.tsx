@@ -17,6 +17,7 @@ import {
   MapPin,
   ArrowRight,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
@@ -37,6 +38,7 @@ export interface CoreServiceItem {
 export interface CoreServicesShowcaseProps {
   onBookParking: () => void;
   onViewMap: () => void;
+  onOpenCarSpa?: () => void;
 }
 
 const CORE_SERVICES: CoreServiceItem[] = [
@@ -49,6 +51,15 @@ const CORE_SERVICES: CoreServiceItem[] = [
     btnText: 'Book Parking Spot',
     isAvailable: true,
     hasViewMap: true,
+  },
+  {
+    id: 'carspa',
+    title: 'Car Spa',
+    description:
+      'Discover verified car wash, detailing, PPF, and ceramic coating studios across Delhi NCR with transparent starting prices.',
+    icon: Sparkles,
+    btnText: 'Explore Car Spa',
+    isAvailable: true,
   },
   {
     id: 'challan',
@@ -103,6 +114,7 @@ const CORE_SERVICES: CoreServiceItem[] = [
 export const CoreServicesShowcase: React.FC<CoreServicesShowcaseProps> = ({
   onBookParking,
   onViewMap,
+  onOpenCarSpa,
 }) => {
   const [activeTab, setActiveTab] = useState<string>('parking');
 
@@ -115,6 +127,11 @@ export const CoreServicesShowcase: React.FC<CoreServicesShowcaseProps> = ({
   const handleActionPress = async (service: CoreServiceItem) => {
     if (service.id === 'parking') {
       onBookParking();
+      return;
+    }
+
+    if (service.id === 'carspa' && onOpenCarSpa) {
+      onOpenCarSpa();
       return;
     }
 

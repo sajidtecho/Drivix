@@ -356,9 +356,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             >
               <View style={styles.moduleTopRow}>
                 <Wrench size={14} color={Colors.primaryYellow} />
-                <Text style={styles.moduleLabel}>Car Care</Text>
+                <Text style={styles.moduleLabel}>Car Spa</Text>
               </View>
-              <Text style={styles.moduleValue}>In-Bay</Text>
+              <Text style={styles.moduleValue}>Book Bay</Text>
               <Text style={styles.moduleSubText}>Find Studios</Text>
             </TouchableOpacity>
           </View>
@@ -419,7 +419,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <View style={[styles.gridIconCircle, { backgroundColor: '#EDE9FE' }]}>
                 <Text style={styles.gridEmoji}>🧼</Text>
               </View>
-              <Text style={styles.gridLabel}>In-Bay Wash</Text>
+              <Text style={styles.gridLabel}>Car Spa</Text>
             </TouchableOpacity>
           </View>
 

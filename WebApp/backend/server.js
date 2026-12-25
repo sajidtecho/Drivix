@@ -121,7 +121,7 @@ app.use('/api/v1/places', placeRoutes);
 app.use('/api/v1/partners', partnerRoutes);
 app.use('/api/v1/fastags', fastagRoutes);
 app.use('/api/v1/gate', gateRoutes);
-app.use('/api/v1/wash-centers', washCenterRoutes);
+app.use(['/api/v1/car-spa', '/api/v1/wash-centers'], washCenterRoutes);
 
 // Centralized Error Handling Middlewares
 app.use(notFound);

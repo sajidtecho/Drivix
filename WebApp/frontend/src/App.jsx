@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import LandingPage from './pages/LandingPage';
 import VehicleServices from './pages/VehicleServices';
+import CarSpa from './pages/CarSpa';
 import { useUser } from './hooks/useUser';
 import Auth from './pages/Auth';
 import Profile from './pages/Profile';
@@ -65,6 +66,8 @@ function App() {
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/services" element={<VehicleServices />} />
+              <Route path="/car-spa" element={<CarSpa />} />
+              <Route path="/wash-centers" element={<Navigate to="/car-spa" replace />} />
               <Route path="/login" element={<Auth />} />
               <Route path="/profile" element={<Profile />} />
 
