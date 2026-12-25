@@ -8,13 +8,15 @@ import {
   Platform,
   TouchableOpacity,
   Alert,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react-native';
+import { Mail, Lock, Eye, EyeOff, AlertCircle, X, KeyRound } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Button, Input, Card } from '../../components/common';
 import { useAuth } from '../../store/AuthContext';
+import { authApi } from '../../api/authApi';
 
 export interface LoginScreenProps {
   onSuccess?: () => void;
@@ -33,6 +35,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Forgot Password OTP Modal State
+  const [resetVisible, setResetVisible] = useState(false);
+  const [resetStep, setResetStep] = useState<'email' | 'verify'>('email');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [resetInfo, setResetInfo] = useState('');
 
   const handleLogin = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -71,11 +83,60 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleForgotPassword = () => {
-    Alert.alert(
-      'Forgot Password',
-      'To reset your password, visit the Drivix website at drivix.in or contact support at support@drivix.in. An automated reset link will be sent to your registered email.',
-      [{ text: 'OK' }]
-    );
+    setResetEmail(email.trim().toLowerCase());
+    setResetOtp('');
+    setNewPassword('');
+    setResetError('');
+    setResetInfo('');
+    setResetStep('email');
+    setResetVisible(true);
+  };
+
+  const handleSendResetOtp = async () => {
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setResetError('Please enter a valid registered email address.');
+      return;
+    }
+    setResetLoading(true);
+    setResetError('');
+    try {
+      const res = await authApi.forgotPassword(cleanEmail);
+      setResetInfo(res.message || 'Reset OTP sent to your email.');
+      setResetStep('verify');
+    } catch (err: any) {
+      setResetError(err?.response?.data?.message || err?.message || 'Unable to send reset OTP.');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleConfirmResetPassword = async () => {
+    if (!resetOtp.trim() || resetOtp.trim().length < 6) {
+      setResetError('Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+      setResetError('New password must be at least 6 characters.');
+      return;
+    }
+    setResetLoading(true);
+    setResetError('');
+    try {
+      const res = await authApi.resetPassword({
+        email: resetEmail.trim().toLowerCase(),
+        otp: resetOtp.trim(),
+        newPassword,
+      });
+      setResetVisible(false);
+      setEmail(resetEmail.trim().toLowerCase());
+      setPassword('');
+      Alert.alert('Password Updated', res.message || 'You can now sign in with your new password.');
+    } catch (err: any) {
+      setResetError(err?.response?.data?.message || err?.message || 'Invalid or expired OTP.');
+    } finally {
+      setResetLoading(false);
+    }
   };
 
   const handleGoogleSignIn = () => {
@@ -222,6 +283,106 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </Card>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* ─── Forgot Password OTP Modal ─── */}
+      <Modal
+        visible={resetVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setResetVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Reset Password</Text>
+              <TouchableOpacity onPress={() => setResetVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <X size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              {resetStep === 'email'
+                ? 'Enter your registered email address and we will send a 6-digit OTP.'
+                : 'Enter the 6-digit OTP sent to your email and choose a new password.'}
+            </Text>
+
+            {resetError ? (
+              <View style={styles.errorBanner}>
+                <AlertCircle size={15} color={Colors.error} style={styles.errorIcon} />
+                <Text style={styles.errorText}>{resetError}</Text>
+              </View>
+            ) : null}
+
+            {resetInfo && resetStep === 'verify' ? (
+              <Text style={styles.resetInfoText}>{resetInfo}</Text>
+            ) : null}
+
+            {resetStep === 'email' ? (
+              <>
+                <Input
+                  label="Registered Email"
+                  placeholder="Enter your email (e.g. name@gmail.com)"
+                  value={resetEmail}
+                  onChangeText={(t) => {
+                    setResetEmail(t);
+                    if (resetError) setResetError('');
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  leftIcon={<Mail size={18} color={Colors.textSecondary} />}
+                />
+                <Button
+                  title="Send Reset OTP"
+                  onPress={handleSendResetOtp}
+                  loading={resetLoading}
+                  fullWidth
+                  size="lg"
+                />
+              </>
+            ) : (
+              <>
+                <Input
+                  label="6-Digit OTP"
+                  placeholder="Enter OTP code"
+                  value={resetOtp}
+                  onChangeText={(t) => {
+                    setResetOtp(t.replace(/\D/g, '').slice(0, 6));
+                    if (resetError) setResetError('');
+                  }}
+                  keyboardType="number-pad"
+                  leftIcon={<KeyRound size={18} color={Colors.textSecondary} />}
+                />
+                <Input
+                  label="New Password"
+                  placeholder="Minimum 6 characters"
+                  value={newPassword}
+                  onChangeText={(t) => {
+                    setNewPassword(t);
+                    if (resetError) setResetError('');
+                  }}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  leftIcon={<Lock size={18} color={Colors.textSecondary} />}
+                />
+                <Button
+                  title="Update Password"
+                  onPress={handleConfirmResetPassword}
+                  loading={resetLoading}
+                  fullWidth
+                  size="lg"
+                />
+                <TouchableOpacity
+                  onPress={() => setResetStep('email')}
+                  style={styles.exploreLink}
+                >
+                  <Text style={styles.exploreText}>Change email or resend OTP</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -400,5 +561,44 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: Colors.textMuted,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: BorderRadius.xl,
+    padding: Spacing.xl,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: Colors.textPrimary,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 19,
+    marginBottom: Spacing.md,
+  },
+  resetInfoText: {
+    fontSize: 12,
+    color: '#059669',
+    fontWeight: '600',
+    backgroundColor: '#ECFDF5',
+    padding: 10,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.md,
   },
 });

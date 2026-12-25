@@ -423,3 +423,61 @@ export const verifyPublicEmailOtp = async (email, otp) => {
 
   return { message: 'Email verified successfully.' };
 };
+
+export const requestPasswordResetOtp = async (email) => {
+  const normalizedEmail = email ? email.toLowerCase().trim() : '';
+  if (!normalizedEmail) {
+    throw new Error('Email address is required');
+  }
+
+  const user = await userRepository.findByEmail(normalizedEmail);
+  // Always return a generic message to avoid revealing which emails are registered
+  if (!user) {
+    return { message: 'If an account exists for that email, a reset OTP has been sent.' };
+  }
+
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  user.emailOtp = otp;
+  user.emailOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+  await user.save();
+
+  try {
+    await sendOtpEmail(user.email, user.fullName || 'Drivix User', otp);
+    return { message: 'If an account exists for that email, a reset OTP has been sent.' };
+  } catch (emailError) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('⚠️ SMTP failed for password reset. Local dev OTP:', otp);
+      return { message: 'SMTP not configured; reset OTP logged to server console (dev mode).' };
+    }
+    console.error('❌ SMTP Email delivery failed during password reset:', emailError.message);
+    throw new Error('Unable to send password reset email right now. Please try again later.');
+  }
+};
+
+export const resetPasswordWithOtp = async ({ email, otp, newPassword }) => {
+  const normalizedEmail = email ? email.toLowerCase().trim() : '';
+  if (!normalizedEmail || !otp || !newPassword) {
+    throw new Error('Email, OTP, and new password are required');
+  }
+  if (newPassword.length < 6) {
+    throw new Error('New password must be at least 6 characters');
+  }
+
+  const user = await userRepository.findByEmail(normalizedEmail);
+  if (
+    !user ||
+    !user.emailOtp ||
+    user.emailOtp !== String(otp).trim() ||
+    !user.emailOtpExpires ||
+    user.emailOtpExpires < new Date()
+  ) {
+    throw new Error('Invalid or expired reset OTP');
+  }
+
+  user.password = newPassword;
+  user.emailOtp = undefined;
+  user.emailOtpExpires = undefined;
+  await user.save();
+
+  return { message: 'Password reset successfully. You can now sign in with your new password.' };
+};

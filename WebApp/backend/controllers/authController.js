@@ -176,3 +176,29 @@ export const verifyPublicEmailOtp = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// @desc    Request password reset OTP
+// @route   POST /api/v1/auth/forgot-password
+// @access  Public
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const data = await authService.requestPasswordResetOtp(email);
+    res.json(data);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc    Reset password using OTP
+// @route   POST /api/v1/auth/reset-password
+// @access  Public
+export const resetPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+    const data = await authService.resetPasswordWithOtp({ email, otp, newPassword });
+    res.json(data);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};

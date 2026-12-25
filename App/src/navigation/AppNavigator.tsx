@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Home, Search, Receipt, User } from 'lucide-react-native';
 import { Colors } from '../theme/colors';
 import { useBooking } from '../store/BookingContext';
+import { storage } from '../services/storage';
 
 // Screens
 import { HomeScreen } from '../screens/home/HomeScreen';
@@ -195,8 +196,13 @@ const ActiveParkingScreenAdapter = ({ navigation, route }: any) => {
 const SplashScreenAdapter = ({ navigation }: any) => {
   return (
     <SplashScreen
-      onFinish={() => {
-        navigation.replace('Onboarding');
+      onFinish={async () => {
+        try {
+          const hasOnboarded = await storage.getItem<boolean>('drivix_has_onboarded');
+          navigation.replace(hasOnboarded ? 'MainTabs' : 'Onboarding');
+        } catch {
+          navigation.replace('Onboarding');
+        }
       }}
     />
   );

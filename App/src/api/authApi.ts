@@ -56,4 +56,14 @@ export const authApi = {
     const res = await apiClient.post('/auth/verify-public-otp', { email, otp });
     return res.data;
   },
+
+  forgotPassword: async (email: string) => {
+    const res = await apiClient.post('/auth/forgot-password', { email });
+    return res.data;
+  },
+
+  resetPassword: async (payload: { email: string; otp: string; newPassword: string }) => {
+    const res = await apiClient.post('/auth/reset-password', payload);
+    return res.data;
+  },
 };

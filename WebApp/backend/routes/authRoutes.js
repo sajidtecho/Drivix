@@ -1,5 +1,5 @@
 import express from 'express';
-import { registerUser, loginUser, getUserProfile, authGoogle, authPhone, updateUserProfile, getAllUsers, updateUserPlan, getPublicStats, verifyEmailOtp, resendEmailOtp, sendPublicEmailOtp, verifyPublicEmailOtp } from '../controllers/authController.js';
+import { registerUser, loginUser, getUserProfile, authGoogle, authPhone, updateUserProfile, getAllUsers, updateUserPlan, getPublicStats, verifyEmailOtp, resendEmailOtp, sendPublicEmailOtp, verifyPublicEmailOtp, forgotPassword, resetPassword } from '../controllers/authController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { createRateLimiter } from '../middleware/rateLimitMiddleware.js';
 
@@ -37,6 +37,8 @@ router.post('/verify-email-otp', otpVerifyLimiter, verifyEmailOtp);
 router.post('/resend-email-otp', otpSendLimiter, resendEmailOtp);
 router.post('/send-public-otp', otpSendLimiter, sendPublicEmailOtp);
 router.post('/verify-public-otp', otpVerifyLimiter, verifyPublicEmailOtp);
+router.post('/forgot-password', otpSendLimiter, forgotPassword);
+router.post('/reset-password', otpVerifyLimiter, resetPassword);
 router.get('/public-stats', getPublicStats);
 router.get('/profile', protect, getUserProfile);
 router.put('/profile', protect, updateUserProfile);
