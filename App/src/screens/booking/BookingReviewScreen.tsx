@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -33,6 +34,7 @@ import { useBooking } from '../../store/BookingContext';
 import { useAuth } from '../../store/AuthContext';
 import { Booking } from '../../types';
 import { IN_HUB_VEHICLE_SERVICES } from '../../services/vehicleCareServices';
+import { featureApi, PromoValidationResult } from '../../api/featureApi';
 
 export interface BookingReviewScreenProps {
   onBack: () => void;
@@ -65,6 +67,35 @@ export const BookingReviewScreen: React.FC<BookingReviewScreenProps> = ({
 
   const [paymentMode, setPaymentMode] = useState<'PAY_AFTER_CHECKOUT' | 'PAY_NOW'>('PAY_AFTER_CHECKOUT');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [promoCodeInput, setPromoCodeInput] = useState<string>('');
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(null);
+  const [promoError, setPromoError] = useState<string>('');
+  const [validatingPromo, setValidatingPromo] = useState<boolean>(false);
+
+  const handleApplyPromo = async () => {
+    const clean = promoCodeInput.trim().toUpperCase();
+    if (!clean) {
+      setPromoError('Enter a promo code (e.g. DRIVIX50 or WELCOME20).');
+      return;
+    }
+    if (!isAuthenticated) {
+      onRequireAuth();
+      return;
+    }
+    setValidatingPromo(true);
+    setPromoError('');
+    try {
+      const result = await featureApi.validatePromo(clean, totalCost);
+      setAppliedPromo(result);
+    } catch (err: any) {
+      setAppliedPromo(null);
+      setPromoError(err?.response?.data?.message || err?.message || 'Invalid promo code.');
+    } finally {
+      setValidatingPromo(false);
+    }
+  };
+
+  const displayFinalTotal = appliedPromo ? appliedPromo.finalAmount : totalCost;
 
   // Calculate estimated exit time
   const calculateExitTime = (): string => {
@@ -271,11 +302,71 @@ export const BookingReviewScreen: React.FC<BookingReviewScreenProps> = ({
             </View>
           )}
 
+          {/* Promo Code Input */}
+          <View style={{ marginTop: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <TextInput
+                value={promoCodeInput}
+                onChangeText={(t) => {
+                  setPromoCodeInput(t.toUpperCase());
+                  if (promoError) setPromoError('');
+                }}
+                placeholder="Promo code (e.g. DRIVIX50)"
+                placeholderTextColor="#9CA3AF"
+                autoCapitalize="characters"
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: Colors.border,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  fontSize: 13,
+                  color: Colors.textPrimary,
+                  backgroundColor: '#F9FAFB',
+                }}
+              />
+              <TouchableOpacity
+                onPress={appliedPromo ? () => { setAppliedPromo(null); setPromoCodeInput(''); } : handleApplyPromo}
+                disabled={validatingPromo}
+                style={{
+                  backgroundColor: appliedPromo ? '#FEE2E2' : Colors.primaryYellow,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  borderRadius: 10,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: appliedPromo ? '#DC2626' : '#171717' }}>
+                  {validatingPromo ? '...' : appliedPromo ? 'Remove' : 'Apply'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {promoError ? (
+              <Text style={{ fontSize: 11, color: Colors.error, marginTop: 5 }}>{promoError}</Text>
+            ) : null}
+            {appliedPromo ? (
+              <Text style={{ fontSize: 11, color: '#059669', fontWeight: '700', marginTop: 5 }}>
+                ✓ {appliedPromo.code} applied: -₹{appliedPromo.discountAmount} ({appliedPromo.description})
+              </Text>
+            ) : null}
+          </View>
+
+          {appliedPromo && (
+            <View style={[styles.priceRow, { marginTop: 10 }]}>
+              <Text style={[styles.priceRowLabel, { color: '#059669', fontWeight: '700' }]}>
+                Promo Discount ({appliedPromo.code})
+              </Text>
+              <Text style={[styles.priceRowValue, { color: '#059669', fontWeight: '800' }]}>
+                -₹{appliedPromo.discountAmount}
+              </Text>
+            </View>
+          )}
+
           <View style={styles.dividerBold} />
 
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total Quoted Cost</Text>
-            <Text style={styles.totalValue}>₹{totalCost}</Text>
+            <Text style={styles.totalValue}>₹{displayFinalTotal}</Text>
           </View>
         </Card>
 

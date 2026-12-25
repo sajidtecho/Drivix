@@ -9,10 +9,12 @@ import {
   ActivityIndicator,
   Image,
   TextInput,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import * as ImagePicker from 'expo-image-picker';
+import * as Speech from 'expo-speech';
 import {
   Clock,
   Car,
@@ -30,12 +32,16 @@ import {
   Camera,
   WifiOff,
   Trash2,
+  Volume2,
+  Share2,
+  Star,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Typography } from '../../theme/typography';
 import { Header, Card, Button, Badge, BottomSheet } from '../../components/common';
 import { bookingApi } from '../../api/bookingApi';
+import { featureApi } from '../../api/featureApi';
 import { storage } from '../../services/storage';
 import { socketService } from '../../services/socket';
 import { Booking } from '../../types';
@@ -98,6 +104,73 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
   const [pinNote, setPinNote] = useState<string>('');
   const [pinPhotoUri, setPinPhotoUri] = useState<string | null>(null);
   const [pinSaved, setPinSaved] = useState<boolean>(false);
+  const [reviewModalVisible, setReviewModalVisible] = useState<boolean>(false);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [submittingReview, setSubmittingReview] = useState<boolean>(false);
+
+  const handleSpeakSummary = () => {
+    const minsLeft = Math.max(0, Math.round(secondsRemaining / 60));
+    const slotText = currentBooking.slotId ? `slot ${currentBooking.slotId}` : 'gate-assigned slot';
+    const msg = `You are parked at ${currentBooking.locationName || 'Drivix Smart Hub'}, ${slotText}, floor ${pinFloor || currentBooking.floor || 'L1'}. ${minsLeft} minutes remaining.`;
+    try {
+      Speech.stop();
+      Speech.speak(msg, { language: 'en-IN', rate: 0.95 });
+    } catch {
+      Alert.alert('Voice Summary', msg);
+    }
+  };
+
+  const handleShareReceipt = async () => {
+    const total = Number(currentBooking.finalCost || currentBooking.totalCost || 0);
+    const gstAmount = Math.round(total - total / 1.18);
+    const baseAmount = Math.max(0, total - gstAmount);
+    const text = [
+      'DRIVIX SMART PARKING — TAX RECEIPT',
+      '----------------------------------',
+      `Booking Ref : ${displayRef}`,
+      `Facility    : ${currentBooking.locationName || 'Drivix Hub'}`,
+      `Vehicle     : ${currentBooking.vehicleNumber || 'N/A'}`,
+      `Floor / Bay : ${pinFloor || currentBooking.floor || 'L1'} / ${currentBooking.slotId || 'Gate Assigned'}`,
+      `Duration    : ${currentBooking.duration || 1} hour(s)`,
+      `Date & Time : ${currentBooking.entryDate || ''} ${currentBooking.entryTime || ''}`,
+      '----------------------------------',
+      `Base Fare   : ₹${baseAmount}`,
+      `GST (18%)   : ₹${gstAmount}`,
+      `TOTAL PAID  : ₹${total}`,
+      'Thank you for parking with Drivix!',
+    ].join('\n');
+    try {
+      await Share.share({ message: text, title: `Drivix Receipt ${displayRef}` });
+    } catch {
+      Alert.alert('Receipt', text);
+    }
+  };
+
+  const handleSubmitReview = async () => {
+    const facilityId =
+      (typeof currentBooking.locationId === 'object'
+        ? (currentBooking.locationId as any)?._id
+        : currentBooking.locationId) || currentBooking.locationName || 'drivix-hub';
+
+    setSubmittingReview(true);
+    try {
+      await featureApi.submitReview({
+        bookingId: displayRef,
+        facilityId: String(facilityId),
+        facilityName: currentBooking.locationName || 'Drivix Hub',
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setReviewModalVisible(false);
+      Alert.alert('Thank You!', 'Your rating has been saved.', [{ text: 'Done', onPress: onCheckoutSuccess }]);
+    } catch {
+      setReviewModalVisible(false);
+      onCheckoutSuccess();
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   const pinStorageKey = React.useMemo(() => {
     const id = getCleanBookingId(currentBooking, bookingId);
@@ -377,7 +450,10 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
               Alert.alert(
                 'Checkout Complete',
                 `Successfully checked out. Slot ${currentBooking.slotId || ''} vacated. Exit gate opened.`,
-                [{ text: 'OK', onPress: onCheckoutSuccess }]
+                [
+                  { text: 'Rate Hub', onPress: () => setReviewModalVisible(true) },
+                  { text: 'Done', onPress: onCheckoutSuccess },
+                ]
               );
             } catch (err: any) {
               const msg = err.response?.data?.message || err.message || 'Error processing checkout.';
@@ -620,7 +696,7 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
           </View>
 
           <TextInput
-            style={[styles.pinInput, { marginTop: 8 }]}
+            style={[styles.pinInput, { flex: 0, width: '100%', minHeight: 42, marginTop: 8 }]}
             placeholder="Landmark note (e.g. Near Lift Lobby A)"
             placeholderTextColor="#9CA3AF"
             value={pinNote}
@@ -642,6 +718,17 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
             <TouchableOpacity style={styles.pinSaveBtn} onPress={handleSaveCarPin} activeOpacity={0.85}>
               <Check size={15} color="#171717" />
               <Text style={styles.pinSaveBtnText}>{pinSaved ? 'Saved Offline' : 'Save Pin'}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.pinActionsRow, { marginTop: 8 }]}>
+            <TouchableOpacity style={styles.pinPhotoBtn} onPress={handleSpeakSummary} activeOpacity={0.85}>
+              <Volume2 size={15} color="#171717" />
+              <Text style={styles.pinPhotoBtnText}>Voice Status</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.pinPhotoBtn} onPress={handleShareReceipt} activeOpacity={0.85}>
+              <Share2 size={15} color="#171717" />
+              <Text style={styles.pinPhotoBtnText}>Share Receipt</Text>
             </TouchableOpacity>
           </View>
         </Card>
@@ -718,6 +805,44 @@ export const ActiveParkingScreen: React.FC<ActiveParkingScreenProps> = ({
           loading={isExtending}
           onPress={handleExtendBooking}
           style={{ marginTop: Spacing.md }}
+        />
+      </BottomSheet>
+
+      {/* ─── Post-Checkout Hub Rating Sheet ─── */}
+      <BottomSheet
+        visible={reviewModalVisible}
+        onClose={() => {
+          setReviewModalVisible(false);
+          onCheckoutSuccess();
+        }}
+      >
+        <Text style={styles.extendModalTitle}>Rate Your Parking Experience</Text>
+        <Text style={styles.extendModalSub}>
+          How was {currentBooking.locationName || 'this Drivix hub'}?
+        </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 14 }}>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
+              <Star
+                size={30}
+                color={Colors.primaryYellow}
+                fill={star <= reviewRating ? Colors.primaryYellow : 'transparent'}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TextInput
+          style={[styles.pinInput, { flex: 0, width: '100%', minHeight: 44, marginBottom: 12 }]}
+          placeholder="Optional feedback (cleanliness, gate speed...)"
+          placeholderTextColor="#9CA3AF"
+          value={reviewComment}
+          onChangeText={setReviewComment}
+        />
+        <Button
+          title={submittingReview ? 'Submitting...' : 'Submit Rating'}
+          variant="primary"
+          loading={submittingReview}
+          onPress={handleSubmitReview}
         />
       </BottomSheet>
     </SafeAreaView>

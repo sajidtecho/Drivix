@@ -8,6 +8,9 @@ import {
   RefreshControl,
   Linking,
   Alert,
+  Modal,
+  TextInput,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -23,12 +26,15 @@ import {
   Car,
   Bike,
   Truck,
+  X,
+  Calendar,
 } from 'lucide-react-native';
 import { Colors } from '../../theme/colors';
 import { Spacing, BorderRadius } from '../../theme/spacing';
 import { Typography } from '../../theme/typography';
 import { Input, EmptyState } from '../../components/common';
-import { washApi } from '../../api/washApi';
+import { washApi, CarSpaBookingRecord } from '../../api/washApi';
+import { useAuth } from '../../store/AuthContext';
 import { CarWashCenter } from '../../types';
 import { launchMobileLiveGpsNavigation } from '../../services/navigation';
 import { getUserLiveLocation, UserCoordinates } from '../../services/locationService';
@@ -44,7 +50,13 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
   onBack,
   onBookWash,
 }) => {
+  const { isAuthenticated } = useAuth();
   const [centers, setCenters] = useState<CarWashCenter[]>([]);
+  const [myBookings, setMyBookings] = useState<CarSpaBookingRecord[]>([]);
+  const [bookingModalCenter, setBookingModalCenter] = useState<CarWashCenter | null>(null);
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('10:00 AM');
+  const [spaPlate, setSpaPlate] = useState<string>('');
+  const [submittingSpa, setSubmittingSpa] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,6 +79,10 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
         search: searchQuery,
       });
       setCenters(data);
+      if (isAuthenticated) {
+        const bookings = await washApi.getMyCarSpaBookings();
+        setMyBookings(bookings);
+      }
     } catch (e) {
       console.warn('Error fetching wash centers:', e);
     } finally {
@@ -98,37 +114,54 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
   }, [centers, searchQuery]);
 
   const handleBookNow = (center: CarWashCenter) => {
+    setBookingModalCenter(center);
+  };
+
+  const handleConfirmSpaBooking = async () => {
+    if (!bookingModalCenter) return;
     const rate =
       selectedVehicle === 'bike'
-        ? center.pricing.bike
+        ? bookingModalCenter.pricing.bike
         : selectedVehicle === 'bus_truck'
-        ? center.pricing.bus_truck
-        : center.pricing.car;
+        ? bookingModalCenter.pricing.bus_truck
+        : bookingModalCenter.pricing.car;
 
-    const label =
-      selectedVehicle === 'bike'
-        ? 'Bike Wash'
-        : selectedVehicle === 'bus_truck'
-        ? 'Heavy Bus/Truck Wash'
-        : 'Car Spa & Wash';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const resolvedType: 'car' | 'bike' | 'bus_truck' =
+      selectedVehicle === 'all' ? 'car' : selectedVehicle;
 
-    Alert.alert(
-      `Book ${label}`,
-      `Confirm wash slot at "${center.name}"?\nEstimated Price: ₹${rate}\nLocation: ${center.address}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm Slot',
-          onPress: () => {
-            if (onBookWash) onBookWash(center);
-            Alert.alert(
-              'Wash Slot Confirmed! ✓',
-              `Your bay is reserved at ${center.name}. You can drive in directly or use GPS navigation.`
-            );
-          },
-        },
-      ]
-    );
+    if (!isAuthenticated) {
+      setBookingModalCenter(null);
+      Alert.alert(
+        'Sign In Required',
+        'Please sign in to save your Car Spa booking to your account.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    setSubmittingSpa(true);
+    try {
+      const saved = await washApi.createCarSpaBooking({
+        centerId: bookingModalCenter._id,
+        vehicleType: resolvedType,
+        vehicleNumber: spaPlate.trim().toUpperCase(),
+        serviceName: bookingModalCenter.services?.[0] || 'Car Spa & Wash',
+        scheduledDate: todayStr,
+        timeSlot: selectedTimeSlot,
+      });
+      setMyBookings((prev) => [saved, ...prev]);
+      if (onBookWash) onBookWash(bookingModalCenter);
+      setBookingModalCenter(null);
+      Alert.alert(
+        'Car Spa Slot Confirmed! ✓',
+        `Ref: ${saved.bookingRef}\nStudio: ${saved.centerName}\nSlot: ${saved.scheduledDate} at ${saved.timeSlot}\nEstimated: ₹${rate} (Pay at studio)`
+      );
+    } catch (err: any) {
+      Alert.alert('Booking Failed', err?.response?.data?.message || err?.message || 'Unable to confirm slot right now.');
+    } finally {
+      setSubmittingSpa(false);
+    }
   };
 
   return (
@@ -337,13 +370,13 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
                     <Navigation size={15} color="#FFFFFF" fill="#FFFFFF" />
                   </TouchableOpacity>
 
-                  {/* Book Wash Button */}
+                  {/* Book Car Spa Button */}
                   <TouchableOpacity
                     style={styles.bookWashBtn}
                     onPress={() => handleBookNow(item)}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.bookWashBtnText}>Book Wash</Text>
+                    <Text style={styles.bookWashBtnText}>Book Spa</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -351,6 +384,94 @@ export const CarWashDiscoveryScreen: React.FC<CarWashDiscoveryScreenProps> = ({
           );
         }}
       />
+
+      {/* ─── Persistent Car Spa Slot Booking Modal ─── */}
+      <Modal
+        visible={!!bookingModalCenter}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setBookingModalCenter(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#111521', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 22, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#FFFFFF' }}>Book Car Spa Slot</Text>
+              <TouchableOpacity onPress={() => setBookingModalCenter(null)}>
+                <X size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+            </View>
+
+            {bookingModalCenter && (
+              <>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: Colors.primaryYellow }}>{bookingModalCenter.name}</Text>
+                <Text style={{ fontSize: 12, color: '#9CA3AF', marginTop: 2, marginBottom: 14 }}>{bookingModalCenter.address}</Text>
+
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#D1D5DB', marginBottom: 8 }}>Select Preferred Time (Today)</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 14 }}>
+                  {['09:00 AM', '10:00 AM', '12:00 PM', '02:00 PM', '04:00 PM', '06:00 PM'].map((slot) => {
+                    const active = selectedTimeSlot === slot;
+                    return (
+                      <TouchableOpacity
+                        key={slot}
+                        onPress={() => setSelectedTimeSlot(slot)}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 10,
+                          backgroundColor: active ? Colors.primaryYellow : 'rgba(255,255,255,0.06)',
+                          borderWidth: 1,
+                          borderColor: active ? Colors.primaryYellow : 'rgba(255,255,255,0.12)',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#171717' : '#FFFFFF' }}>{slot}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <TextInput
+                  placeholder="Vehicle Number (Optional, e.g. DL01AB1234)"
+                  placeholderTextColor="#6B7280"
+                  value={spaPlate}
+                  onChangeText={(t) => setSpaPlate(t.toUpperCase())}
+                  autoCapitalize="characters"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.14)',
+                    borderRadius: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    color: '#FFFFFF',
+                    backgroundColor: 'rgba(255,255,255,0.04)',
+                    marginBottom: 14,
+                  }}
+                />
+
+                {myBookings.length > 0 && (
+                  <Text style={{ fontSize: 11, color: '#10B981', marginBottom: 10 }}>
+                    You have {myBookings.filter((b) => b.status === 'Confirmed').length} active Car Spa booking(s) synced to your account.
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  onPress={handleConfirmSpaBooking}
+                  disabled={submittingSpa}
+                  style={{
+                    backgroundColor: Colors.primaryYellow,
+                    paddingVertical: 13,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '900', color: '#171717' }}>
+                    {submittingSpa ? 'Confirming...' : `Confirm Slot (${selectedTimeSlot}) • Pay at Studio`}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };

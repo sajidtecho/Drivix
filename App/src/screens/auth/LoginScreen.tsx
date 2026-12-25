@@ -336,7 +336,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   title="Send Reset OTP"
                   onPress={handleSendResetOtp}
                   loading={resetLoading}
-                  fullWidth
                   size="lg"
                 />
               </>
@@ -369,7 +368,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   title="Update Password"
                   onPress={handleConfirmResetPassword}
                   loading={resetLoading}
-                  fullWidth
                   size="lg"
                 />
                 <TouchableOpacity
